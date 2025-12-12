@@ -1,0 +1,46 @@
+//@version=6
+strategy("Trend Regression Scalper v1", overlay=true, default_qty_type=strategy.percent_of_equity, default_qty_value=20)
+useDateFilter = input.bool(true, "Use Test Date Range", group="Test")
+backtestStartDate = input.time(timestamp("1 Jan 2025"), "Start Date", group="Test")
+backtestEndDate   = input.time(timestamp("12 Dec 2025"), "End Date",   group="Test")
+// Regression Length
+len = input.int(defval = 26, title  = "Regression Length", minval = 10, maxval = 200, step   = 10)
+// Pullback lookback
+pullbackBars = input.int( defval = 5,title  = "Pullback lookback", minval = 1, maxval = 20, step   = 1)
+// Risk / Reward
+rr = input.float( defval = 2.7, title  = "Risk / Reward", minval = 1.0, maxval = 4.0, step   = 0.1)
+// Stop % (of price)
+slPerc = input.float( defval = 1.4, title  = "Stop % (ATR-Free)", minval = 0.1, maxval = 10.0, step   = 0.1, tooltip="Percent of price for SL")
+// LINEAR REGRESSION
+reg = ta.linreg(close, len, 0)
+slope = reg - ta.linreg(close, len, 1)
+// TREND
+uptrend = slope > 0
+downtrend = slope < 0
+// PULLBACK CONDITIONS
+wasBelow = ta.lowest(low - reg, pullbackBars) < 0
+wasAbove = ta.highest(high - reg, pullbackBars) > 0
+// ENTRY CONDITIONS
+longEntry = uptrend and close > reg and wasBelow
+shortEntry = downtrend and close < reg and wasAbove
+inTradeWindow = not useDateFilter or (time >= backtestStartDate and time < backtestEndDate)
+// STOP/TAKE LEVELS
+slLong  = close * (1 - slPerc/100)
+tpLong  = close + (close - slLong) * rr
+slShort = close * (1 + slPerc/100)
+tpShort = close - (slShort - close) * rr
+if (longEntry and inTradeWindow)
+    strategy.entry("Long", strategy.long)
+    strategy.exit("Long Exit", "Long", stop=slLong, limit=tpLong)
+if (shortEntry and inTradeWindow)
+    strategy.entry("Short", strategy.short)
+    strategy.exit("Short Exit", "Short", stop=slShort, limit=tpShort)
+// TREND REVERSAL EXIT
+if (strategy.position_size > 0 and downtrend)
+    strategy.close("Long")
+if (strategy.position_size < 0 and uptrend)
+    strategy.close("Short")
+// PLOT
+plot(reg, color=color.orange, linewidth=2, title="Regression")
+plotshape(longEntry, style=shape.triangleup, color=color.green, location=location.belowbar, size=size.small)
+plotshape(shortEntry, style=shape.triangledown, color=color.red, location=location.abovebar, size=size.small)
